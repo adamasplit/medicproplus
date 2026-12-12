@@ -1,0 +1,22 @@
+training/data/*
+!training/data/.gitkeep
+.ipynb_checkpoints/
+
+.venv/
+
+__pycache__/
+*.pyc
+*.pyo
+
+frontend/node_modules/
+frontend/dist/
+
+.env
+
+.vscode/
+
+# artefacts LaTeX
+*.aux
+*.log
+*.out
+*.toc

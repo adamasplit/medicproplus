@@ -1,0 +1,28 @@
+name = "Toxicité RandomForestClassifier"
+version = "1.0.0"
+
+[model]
+file = "model.joblib"
+kind = "sklearn.ensemble.RandomForestClassifier"
+sklearn_version = "1.9.1"
+threshold = 0.25
+
+[[properties]]
+key = "etat"
+label = "Toxicité"
+unit = "-"
+kind = "class"
+classes = ["non toxique", "toxique (échec clinique)"]
+description = "Issue binaire d'un essai clinique, telle que la code le jeu ClinTox : la classe toxique regroupe les molécules dont l'essai a échoué pour cause de toxicité. Le seuil de décision est abaissé à 0,25 pour ne pas manquer de molécule toxique, au prix de faux positifs fréquents."
+
+[features]
+version = "1"
+descriptors = ["cLogP", "TPSA", "MW", "HBD", "HBA",
+               "RotatableBonds", "AromaticRings", "Heteroatoms", "RingCount"]
+
+[training]
+dataset = "ClinTox, 1480 molécules (7.57% toxiques)"
+split = "stratifié 80/20, graine 42"
+cv_roc_auc = 0.762
+test_roc_auc = 0.883
+test_recall_threshold_025 = 0.64

@@ -1,0 +1,28 @@
+name = "Toxicité aiguë DL50 (RF)"
+version = "1.0.0"
+# Déclarée explicitement : la fiche vit à la racine de plugins/, donc le
+# rangement ne peut pas donner la catégorie tout seul.
+category = "Toxicity"
+
+[model]
+file = "model.joblib"
+kind = "sklearn.ensemble.RandomForestRegressor"
+sklearn_version = "1.9.1"
+
+[[properties]]
+key = "pDL50"
+label = "Toxicité aiguë (DL50)"
+unit = "log(1/(mol/kg))"
+description = "Dose létale 50 % orale chez le rat. Plus la valeur est élevée, plus la molécule est toxique (à titre indicatif : < 2 correspond en général à une faible toxicité, > 3.5 à une forte toxicité)."
+range = [1.0, 5.0]
+direction = "lower"
+decimals = 2
+
+[features]
+version = "1"
+descriptors = ["cLogP", "TPSA", "MW", "HBD", "HBA",
+               "RotatableBonds", "AromaticRings", "Heteroatoms", "RingCount"]
+
+[training]
+dataset = "Rat Oral LD50 (Zhu / TDC), ~7385 molécules"
+split = "aléatoire 80/20, graine 42"

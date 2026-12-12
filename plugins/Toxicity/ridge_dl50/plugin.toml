@@ -1,0 +1,52 @@
+name = "DL50 Ridge"
+version = "1.0.0"
+
+[model]
+file = "model.joblib"
+kind = "sklearn.linear_model.Ridge"
+sklearn_version = "1.9.1"
+
+[[properties]]
+key = "pDL50"
+label = "Toxicité aiguë (DL50)"
+unit = "log(1/(mol/kg))"
+description = """
+Dose létale médiane par voie orale chez le rat, exprimée en logarithme :
+pDL50 = -log10(DL50 en mol/kg). Une valeur ÉLEVÉE signifie une molécule PLUS toxique.
+Cette méthode est la référence linéaire de la catégorie : elle suppose que la toxicité est
+une somme pondérée des neuf descripteurs. Elle sert de point de comparaison à la forêt
+aléatoire, qui capte en plus les effets de seuil et les interactions. L'écart entre les
+deux méthodes, affiché sur la fiche de la propriété, est une information en soi : quand
+elles divergent, c'est que la molécule tombe dans une zone où la forme du modèle compte.
+"""
+range = [1.0, 5.0]
+direction = "lower"
+decimals = 2
+
+[features]
+version = "1"
+descriptors = ["cLogP", "TPSA", "MW", "HBD", "HBA",
+               "RotatableBonds", "AromaticRings", "Heteroatoms", "RingCount"]
+
+[training]
+dataset = "LD50_Zhu, 7342 molécules (Therapeutics Data Commons, Harvard Dataverse 4267146)"
+source = "https://dataverse.harvard.edu/api/access/datafile/4267146"
+preparation = "SMILES canonisés, doublons moyennés (37 molécules, désaccord médian 0.21 unité log)"
+split = "par squelette de Bemis-Murcko, 80/20 (5874 / 1468), aucun squelette des deux côtés"
+hyperparameters = "alpha 0.01"
+cv_mae = 0.631
+test_mae = 0.711
+test_rmse = 0.926
+test_r2 = 0.255
+baseline_mae = 0.830
+reference_mae = 0.552
+plage_declaree = "percentiles 1 et 99 du jeu d'entraînement : au-delà, le modèle extrapole"
+remarque = """
+Deuxième des quatre familles testées au R2 et à la RMSE, derrière la forêt aléatoire et
+devant le gradient boosting et les k plus proches voisins. Retenue plutôt que le gradient
+boosting parce qu'elle apporte une famille de modèle réellement différente à comparer, et
+parce qu'elle pèse un kilo-octet contre plusieurs mégaoctets.
+Sans arbres, son indice de confiance ne porte que sur le domaine d'applicabilité : il dit
+si la molécule ressemble à celles du jeu d'entraînement, pas si le modèle est d'accord
+avec lui-même.
+"""

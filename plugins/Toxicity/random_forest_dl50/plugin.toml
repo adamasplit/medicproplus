@@ -1,0 +1,54 @@
+name = "DL50 RandomForestRegressor"
+version = "1.0.0"
+
+[model]
+file = "model.joblib"
+kind = "sklearn.ensemble.RandomForestRegressor"
+sklearn_version = "1.9.1"
+
+[[properties]]
+key = "pDL50"
+label = "Toxicité aiguë (DL50)"
+unit = "log(1/(mol/kg))"
+description = """
+Dose létale médiane par voie orale chez le rat, exprimée en logarithme :
+pDL50 = -log10(DL50 en mol/kg). Une valeur ÉLEVÉE signifie une molécule PLUS toxique.
+Pour revenir à des mg/kg : DL50 = 10^(-pDL50) x M x 1000, avec M la masse molaire.
+Pour une molécule de 300 g/mol, les seuils GHS de toxicité aiguë orale tombent à 4,8
+(catégorie 1, au plus 5 mg/kg), 3,8 (catégorie 2), 3,0 (catégorie 3, niveau de l'aspirine)
+et 2,2 (catégorie 4) ; en dessous de 2,2 la molécule n'est pas classée.
+L'erreur moyenne du modèle, 0,68 unité log, vaut un facteur 4,8 sur la dose : il place une
+molécule dans la bonne catégorie ou dans la voisine. Il sert à écarter et à hiérarchiser
+des candidats, jamais à conclure qu'une molécule est sûre.
+"""
+range = [1.0, 5.0]
+direction = "lower"
+decimals = 2
+
+[features]
+version = "1"
+descriptors = ["cLogP", "TPSA", "MW", "HBD", "HBA",
+               "RotatableBonds", "AromaticRings", "Heteroatoms", "RingCount"]
+
+[training]
+dataset = "LD50_Zhu, 7342 molécules (Therapeutics Data Commons, Harvard Dataverse 4267146)"
+source = "https://dataverse.harvard.edu/api/access/datafile/4267146"
+preparation = "SMILES canonisés, doublons moyennés (37 molécules, désaccord médian 0.21 unité log)"
+split = "par squelette de Bemis-Murcko, 80/20 (5874 / 1468), aucun squelette des deux côtés"
+hyperparameters = "200 arbres, max_depth 20, min_samples_leaf 4"
+test_mae = 0.680
+test_rmse = 0.924
+test_r2 = 0.259
+baseline_mae = 0.830
+reference_mae = 0.552
+plage_declaree = "percentiles 1 et 99 du jeu d'entraînement : au-delà, le modèle extrapole"
+remarque = """
+Le R2 de 0.259 est volontairement affiché tel quel. Mesuré sur un découpage aléatoire, le
+même modèle annoncerait 0.52 : l'écart vient des familles chimiques entières que le
+découpage par squelette sépare, et c'est le chiffre par squelette qui dit ce que vaut le
+modèle sur une molécule d'un type inconnu. La barre de référence est le leaderboard TDC du
+même jeu, qui va de 0.552 (réseau profond sur graphe) à 0.685 en MAE, sur ses propres
+découpages, donc non superposable au nôtre.
+Le plafond vient de la représentation : 9 descripteurs globaux ne voient pas les
+groupements réactifs. Une empreinte structurale serait la prochaine étape.
+"""

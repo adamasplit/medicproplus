@@ -1,0 +1,334 @@
+% Traitement des données et choix du modèle - MedicPropLus
+% Partie destinée au rapport final.
+% Compilation : pdflatex plan_modelisation.tex (deux fois pour les renvois)
+%
+% Le document compile sur une installation TeX minimale. Les paquets de
+% confort sont chargés seulement s'ils sont disponibles. Pour la césure
+% française et les liens cliquables :
+%   sudo apt install texlive-lang-french texlive-latex-recommended
+
+\documentclass[a4paper,11pt]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}  % sans lui, l'encodage T1 produit des polices bitmap floues
+\usepackage[margin=2.5cm]{geometry}
+
+\IfFileExists{french.ldf}{\usepackage[french]{babel}}{}
+\IfFileExists{etoolbox.sty}{\usepackage{hyperref}}{}
+\IfFileExists{booktabs.sty}{\usepackage{booktabs}}{%
+  \newcommand{\toprule}{\hline}%
+  \newcommand{\midrule}{\hline}%
+  \newcommand{\bottomrule}{\hline}%
+  \newcommand{\addlinespace}{}}
+
+% Sans les motifs de césure français, certaines lignes passent mal :
+% on laisse à TeX un peu plus de latitude sur les espaces.
+\emergencystretch=1em
+
+\newcommand{\critique}[1]{\paragraph{Limites.}#1}
+\newcommand{\decision}[1]{\paragraph{Décision.}#1}
+
+\title{Traitement des données et choix du modèle}
+\author{Projet MedicPropLus}
+\date{}
+
+\begin{document}
+\maketitle
+
+\section{Objet et périmètre}
+
+Le logiciel doit accueillir des méthodes de prédiction apprises, exposées
+comme des plugins au même titre que les méthodes calculées. Cette partie fixe
+la démarche qui les produira : préparation des données, choix du modèle et
+protocole d'évaluation.
+
+Trois propriétés sont visées, dans cet ordre. Elles partagent le même
+protocole mais pas les mêmes difficultés, et c'est la raison pour laquelle la
+solubilité vient en premier : elle permet de construire toute la chaîne sur
+le cas le moins piégeux. Les deux autres propriétés sont plus complexes, 
+et on spécifira les points qui restent à trancher avant de les aborder. 
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{p{2.4cm}p{3.2cm}p{3.4cm}p{4.6cm}}
+\toprule
+\textbf{Propriété} & \textbf{Nature de la cible} & \textbf{Origine des étiquettes} & \textbf{Difficulté principale} \\
+\midrule
+Solubilité & continue, en échelle logarithmique & mesures physico-chimiques, protocoles homogènes & une part du phénomène tient à l'état solide, que la structure seule ne décrit pas \\
+\addlinespace
+Activité biologique & continue, en échelle logarithmique & essais biologiques, sources multiples & bruit entre sources, et mesures censurées exprimées comme des bornes \\
+\addlinespace
+Toxicité & souvent binaire, ou définie par un seuil & bases réglementaires, critères hétérogènes & la définition même du critère, et le déséquilibre entre classes \\
+\bottomrule
+\end{tabular}
+\caption{Les trois propriétés visées et ce qui les distingue.}
+\end{table}
+
+Le document fixe des décisions de méthode et leurs justifications. Il ne
+contient aucun résultat : les mesures viennent avec l'implémentation, et
+elles ne sont interprétables qu'une fois le protocole arrêté. Mesurer avant
+d'avoir décidé ce que l'on cherche conduit à justifier après coup ce que l'on
+a trouvé.
+
+\section{De la molécule à la matrice}
+
+\subsection{Étendue du jeu de descripteurs}
+
+\decision{Nous avons choisi d'utiliser 9 descripteurs parmi ceux donnés dans le cahier des charges. Pour une première 
+version, nous étudions uniquement le LogS, car les 2 autres propriétés sont plus complexes et applicative sur un type de données plus large.}
+
+\critique{Des descripteurs globaux résument la molécule sans décrire
+l'arrangement de ses atomes. Pour la solubilité, une partie du phénomène tient
+à l'énergie du réseau cristallin et aux liaisons hydrogène intramoléculaires,
+qu'aucun compteur d'atomes ne peut voir. Il existe donc un plafond de
+performance qui ne dépend ni du modèle ni de la quantité de données. Mieux
+vaut l'annoncer au client avant de l'atteindre que de le découvrir en le
+heurtant.}
+
+\subsection{Valeurs manquantes}
+
+Le jeu de départ n'en contient pas, mais l'élargissement du jeu de
+descripteurs en fera apparaître mécaniquement, et certains calculs produisent
+des valeurs infinies plutôt que manquantes. Trois situations se distinguent et
+ne se traitent pas de la même façon.
+
+\begin{description}
+  \item[Calcul impossible] Le descripteur n'est pas défini pour cette
+        molécule. L'information manque, mais la molécule reste valide.
+  \item[Valeur hors domaine] Le calcul aboutit à une valeur infinie ou
+        absurde, souvent par débordement numérique sur les grandes structures.
+  \item[Étiquette absente ou censurée] La mesure n'existe pas, ou n'existe que
+        sous forme de borne. Ce n'est pas une donnée manquante, c'est une
+        information partielle, et la distinction comptera beaucoup pour
+        l'activité biologique.
+\end{description}
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{p{2.9cm}p{3.9cm}p{3.9cm}p{3.1cm}}
+\toprule
+\textbf{Stratégie} & \textbf{Avantage} & \textbf{Coût} & \textbf{Cas retenu} \\
+\midrule
+Retirer le descripteur & aucune valeur inventée, matrice simple & perd l'information pour toutes les molécules & absence massive \\
+\addlinespace
+Retirer la molécule & aucune valeur inventée & réduit le jeu, et biaise s'il existe une cause commune aux absences & étiquette absente, toujours \\
+\addlinespace
+Imputer & conserve la molécule & invente une valeur, et devient une fuite si l'imputation est ajustée hors du pipeline & absence sur quelques molécules \\
+\addlinespace
+Choisir un modèle tolérant & aucune valeur inventée, l'absence devient une information apprise & restreint le choix du modèle & absence porteuse de sens \\
+\bottomrule
+\end{tabular}
+\caption{Traitement d'une valeur manquante selon sa cause.}
+\end{table}
+
+\decision{L'étiquette ne s'impute jamais : une molécule sans mesure fiable
+sort du jeu. L'imputation d'un descripteur, lorsqu'elle est nécessaire, est
+une étape du pipeline et non un nettoyage préalable du fichier. Un descripteur
+dont une part importante des valeurs manque est retiré plutôt que rafistolé.}
+
+\subsection{Déclaration d'un descripteur}
+
+Pour que l'ajout d'un descripteur ne demande aucune modification du reste, chaque descripteur déclare ce qu'il produit et ce qu'il faut
+faire lorsqu'il échoue. Reste à choisir où vit cette déclaration.
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{p{3.2cm}p{5.2cm}p{5.2cm}}
+\toprule
+\textbf{Forme} & \textbf{Avantages} & \textbf{Limites} \\
+\midrule
+Table écrite dans le code & immédiate, visible avec le calcul qu'elle décrit & se disperse dès que les cas particuliers se multiplient \\
+\addlinespace
+Fichier de déclaration & lisible par un non-développeur, versionnable, cohérent avec la fiche des plugins & une indirection de plus entre la déclaration et le calcul \\
+\addlinespace
+Une classe par descripteur & permet du code spécifique à chaque cas & disproportionné pour des calculs qui tiennent en une ligne \\
+\bottomrule
+\end{tabular}
+\caption{Où déclarer un descripteur.}
+\end{table}
+
+\decision{Un fichier de déclaration, par cohérence avec la fiche qui décrit
+déjà chaque plugin de prédiction. Le même vocabulaire sert alors aux deux
+niveaux, et la liste des descripteurs devient lisible sans ouvrir le code.}
+
+\critique{La modularité a un coût. Construire un système de déclarations pour
+une dizaine de colonnes serait disproportionné, et le risque est réel de
+passer plus de temps sur la mécanique que sur la chimie. Le compromis tenu :
+une structure assez explicite pour que l'ajout d'un descripteur soit évident,
+assez légère pour se lire d'un trait.}
+
+\section{Réduction de dimension}
+
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{p{2.6cm}p{4.3cm}p{4.3cm}p{2.6cm}}
+\toprule
+\textbf{Option} & \textbf{Avantage} & \textbf{Coût} & \textbf{Décision} \\
+\midrule
+Ne rien faire & interprétabilité intacte, rien à ajuster, aucune fuite possible & colinéarité gênante pour un modèle linéaire & retenue \\
+\addlinespace
+Régularisation & contraint les poids tout en gardant les variables d'origine & un hyperparamètre de plus à régler & retenue si modèle linéaire \\
+\addlinespace
+Sélection de variables & réduit la matrice sans la transformer & doit vivre dans le pipeline, et devient instable en faible dimension & à l'élargissement \\
+\addlinespace
+Analyse en composantes principales & décorrèle et compresse & détruit l'interprétabilité, et ajoute une transformation apprise & visualisation seulement \\
+\bottomrule
+\end{tabular}
+\caption{Que faire de la redondance entre descripteurs.}
+\end{table}
+
+\decision{Pour l'instant la puissance de calcul est largement suffisante par rapport à la taille du jeu. La question se posera à l'élargissement,
+il est donc utile de se demander comment traiter la redondance entre descripteurs. (A voir, risque de data leakage.)}
+
+\section{Explorer les données}
+
+Chaque représentation répond à une question posée d'avance. Sans cette
+discipline, on produit des images plutôt que des décisions.
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{p{4.9cm}p{4.1cm}p{4.6cm}}
+\toprule
+\textbf{Question} & \textbf{Représentation} & \textbf{Décision permise} \\
+\midrule
+La cible est-elle distribuée comme on le croit ? & histogramme & transformation de la cible, traitement des valeurs extrêmes \\
+\addlinespace
+Un seul descripteur porte-t-il l'essentiel du signal ? & nuage de points & niveau de référence que le modèle devra dépasser \\
+\addlinespace
+Quels descripteurs se répètent ? & matrice de corrélation & opportunité d'une régularisation \\
+\addlinespace
+Le jeu se structure-t-il en familles chimiques ? & projection en deux dimensions & choix de la stratégie de découpage \\
+\addlinespace
+Où le modèle se trompe-t-il ? & résidus, prédit contre observé & domaine d'applicabilité, limites annoncées \\
+\bottomrule
+\end{tabular}
+\caption{Cinq questions et les représentations qui y répondent.}
+\end{table}
+
+\critique{Regarder les données est aussi une façon de fuiter. Choisir des
+variables, écarter des points ou décider d'une transformation après avoir
+observé l'ensemble du jeu revient à faire passer de l'information du test vers
+l'apprentissage, par l'intermédiaire de l'analyste. L'exploration porte donc
+sur la partie entraînement, le jeu de test restant fermé jusqu'à la fin.}
+
+\section{Choix du modèle}
+\subsection{Familles candidates}
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{p{2.7cm}p{1.9cm}p{1.7cm}p{1.7cm}p{3.9cm}}
+\toprule
+\textbf{Famille} & \textbf{Inter\-préta\-bilité} & \textbf{Mise à l'échelle} & \textbf{Valeurs manquantes} & \textbf{Avantage principal} \\
+\midrule
+Linéaire régularisé & forte & requise & non & coefficients lisibles, sert de référence simple \\
+\addlinespace
+Forêt aléatoire & moyenne & inutile & non & robuste, peu de réglage, importances exploitables \\
+\addlinespace
+Gradient boosting & moyenne & inutile & oui & meilleur rendement habituel sur des descripteurs tabulaires \\
+\addlinespace
+Voisins par similarité structurale & forte & sans objet & non & justifie une prédiction par des molécules connues, et fournit naturellement le domaine d'applicabilité \\
+\addlinespace
+Réseau sur graphe & faible & sans objet & sans objet & aucun descripteur à choisir, le modèle construit sa représentation \\
+\bottomrule
+\end{tabular}
+\caption{Familles de modèles et critères de choix.}
+\end{table}
+
+\decision{On procède à un grid search pour tester un peu chaque modèle, puis on retient la famille qui dépasse le mieux l'échelle de référence.
+Le choix final se fera sur la base de l'interprétabilité, de la robustesse et de la capacité à gérer les valeurs manquantes.}
+
+\critique{Le réseau sur graphe est écarté pour l'instant. Il demande nettement
+plus de données qu'un jeu de départ n'en fournit, il n'exploite pas le travail
+fait sur les descripteurs, et ses sorties ne s'expliquent pas au client. Il
+reste l'objet d'une version ultérieure, et l'encodage en graphe déjà défini
+lui ouvre la porte. (V2 du projet.)}
+
+\section{Protocole d'évaluation}
+
+\subsection{Découpage}
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{p{2.9cm}p{5.0cm}p{5.5cm}}
+\toprule
+\textbf{Stratégie} & \textbf{Avantage} & \textbf{Ce qu'elle mesure réellement} \\
+\midrule
+Aléatoire & simple, et proche d'un usage où l'on prédit au sein de familles déjà connues & optimiste : des molécules très proches se retrouvent de part et d'autre \\
+\addlinespace
+Par squelette & mesure la généralisation à des familles chimiques nouvelles & pessimiste pour un usage courant, mais honnête pour une molécule inédite \\
+\end{tabular}
+\caption{Deux façons de séparer entraînement et évaluation.}
+\end{table}
+
+\decision{On part sur de l'aléatoire car c'est le plus simple à viser. Il faut tout de même garder en tête que cette méthode peut dégrader les parfs du modèle.}
+
+\subsection{Validation croisée}
+
+On part sur une validation croisée à 5 plis, avec un pli réservé pour le test final. Les quatre autres servent à ajuster les hyperparamètres et à choisir la famille de modèles.
+
+\subsection{Métriques}
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{p{3.0cm}p{3.9cm}p{3.1cm}p{3.5cm}}
+\toprule
+\textbf{Métrique} & \textbf{Ce qu'elle mesure} & \textbf{Avantage} & \textbf{Angle mort} \\
+\midrule
+Erreur quadratique moyenne & l'erreur typique, en unités de la cible & directement interprétable & grosse influence des valeurs extrêmes \\
+\addlinespace
+Erreur absolue moyenne & l'erreur médiane de comportement & insensible aux valeurs extrêmes & masque les échecs isolés, qui comptent en pratique \\
+\addlinespace
+Coefficient de détermination & la part de variance expliquée & comparable d'un modèle à l'autre & dépend de la dispersion du jeu, donc incomparable d'un jeu à l'autre \\
+\addlinespace
+Corrélation de rang & la capacité à ordonner & correspond à l'usage réel, classer des candidats & ne dit rien de la justesse des valeurs \\
+\bottomrule
+\end{tabular}
+\caption{Métriques retenues et ce que chacune ne voit pas.}
+\end{table}
+
+\decision{On part sur l'erreur quadratique moyenne car c'est un bon départ pour la comparaison des modèles. Cependant il faudra bien regarder les données pour voir comment sont réparties les données et si les valeurs extrêmes ont un impact aberrant sur le score.}
+
+\subsection{Contrôles}
+
+Deux contrôles accompagnent chaque modèle livré. La permutation des étiquettes
+consiste à réentraîner sur des étiquettes mélangées au hasard : si le modèle
+conserve un bon score, il apprenait du bruit . Le domaine
+d'applicabilité signale qu'une molécule est trop éloignée de ce qui a été vu à
+l'entraînement, conformément à l'exigence F4.5.
+
+
+\subsection{Reproductibilité}
+
+Graines aléatoires fixées, environnement figé, jeux de données conservés hors
+du dépôt. Les poids livrés dans un plugin aura en plus les infos de version du code. 
+
+\subsection{Extension}
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{p{3.1cm}p{5.3cm}p{4.9cm}}
+\toprule
+\textbf{Ajout} & \textbf{Ce qui change} & \textbf{Ce qui ne change pas} \\
+\midrule
+Un descripteur & une déclaration, et la version de l'encodage & le pipeline, le protocole, les modèles \\
+\addlinespace
+Une propriété & la curation des étiquettes, et parfois la nature du problème & la chaîne de traitement et l'évaluation \\
+\addlinespace
+Un modèle & la fiche du plugin et les poids livrés & le cœur applicatif, qui n'en sait rien \\
+\bottomrule
+\end{tabular}
+\caption{Ce que coûte chaque extension.}
+\end{table}
+
+L'extension à l'activité biologique mérite un avertissement particulier. Les
+mesures y proviennent de sources hétérogènes, et leur combinaison introduit un
+bruit considérable, au point que la corrélation entre deux sources portant sur
+les mêmes composés reste modeste. La qualité du modèle s'y
+jouera sur la curation des étiquettes bien plus que sur le choix de
+l'algorithme, et le plafond de performance devra être estimé avant d'engager
+du temps sur la modélisation.
+
+
+\end{document}

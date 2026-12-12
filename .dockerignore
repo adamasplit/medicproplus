@@ -1,0 +1,29 @@
+# Le contexte de build n'a besoin que du backend, des plugins et des sources
+# du front. Tout le reste alourdit l'envoi sans servir à l'image.
+.git
+.gitignore
+.vscode
+
+# Environnements et caches locaux
+**/.venv
+**/node_modules
+**/__pycache__
+**/*.pyc
+**/*.pyo
+**/.ipynb_checkpoints
+
+# `dist` est reconstruit dans l'image : l'exclure évite d'y copier une version
+# périmée par accident.
+frontend/dist
+
+# L'entraînement ne doit jamais partir en production : c'est la règle posée
+# dans le README, et `training/` contient aussi les datasets et son venv.
+training
+
+# Documents et exemples : utiles au dépôt, inutiles au service.
+docs
+examples
+README.md
+
+# Caches de test
+**/.pytest_cache

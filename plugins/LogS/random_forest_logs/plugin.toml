@@ -1,0 +1,23 @@
+name = "solubilite RandomForestRegressor"
+version = "1.0.0"
+
+[model]
+file = "model.joblib"
+kind = "sklearn.ensemble.RandomForestRegressor"
+sklearn_version = "1.9.1"
+
+[[properties]]
+key = "logS"
+label = "Solubilité aqueuse"
+unit = "log(mol/L)"
+
+[features]
+version = "1"
+descriptors = ["cLogP", "TPSA", "MW", "HBD", "HBA",
+               "RotatableBonds", "AromaticRings", "Heteroatoms", "RingCount"]
+
+[training]
+dataset = "ESOL (Delaney), 1128 molécules"
+split = "aléatoire 80/20, graine 42"
+cv_r2 = 0.896
+reference_r2 = 0.813

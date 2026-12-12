@@ -1,0 +1,27 @@
+name = "solubilite Ridge"
+version = "1.0.0"
+
+[model]
+file = "model.joblib"
+kind = "sklearn.linear_model.Ridge"
+sklearn_version = "1.9.1"
+
+[[properties]]
+key = "logS"
+label = "Solubilité aqueuse"
+unit = "log(mol/L)"
+description = "Logarithme décimal de la solubilité dans l'eau, en moles par litre. Pour une molécule de 300 g/mol, -4 correspond à peu près à 30 mg/L. En dessous de -6, la molécule est pratiquement insoluble et difficile à formuler."
+range = [-6.0, 0.0]
+direction = "higher"
+decimals = 2
+
+[features]
+version = "1"
+descriptors = ["cLogP", "TPSA", "MW", "HBD", "HBA",
+               "RotatableBonds", "AromaticRings", "Heteroatoms", "RingCount"]
+
+[training]
+dataset = "ESOL (Delaney), 1128 molécules"
+split = "aléatoire 80/20, graine 42"
+cv_r2 = 0.787
+reference_r2 = 0.813

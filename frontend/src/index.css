@@ -1,0 +1,16 @@
+@import "tailwindcss";
+
+/* Jetons de couleur des graphiques, repris du guide de visualisation.
+   Le tableau de bord n'affiche qu'une seule série, la molécule courante :
+   pas de palette catégorielle, donc pas de risque de confusion entre
+   couleurs. Le vert et le rouge sont volontairement absents, ils échouent
+   le test de séparation pour les daltonismes les plus courants ; c'est la
+   position dans la plage et un libellé qui portent cette information. */
+:root {
+  --surface-1: #fcfcfb;
+  --text-primary: #0b0b0b;
+  --text-secondary: #52514e;
+  --series-1: #2a78d6;
+  --chart-grid: #d6d3d1;
+  --chart-band: #eceae8;
+}
