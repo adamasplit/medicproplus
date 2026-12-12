@@ -10,8 +10,12 @@ import {
 type Props = {
   /** La molécule courante, ou null si aucun onglet n'est ouvert. */
   moleculeId: string | null
+  /** Toutes les molécules ouvertes, pour la prédiction en lot. */
+  moleculeIds: string[]
   /** Le rapport part vers l'espace de travail, qui ouvre le tableau de bord. */
   onReport: (report: PredictionReport) => void
+  /** Les rapports du lot, qui ouvrent la comparaison entre onglets. */
+  onReports: (reports: PredictionReport[]) => void
   /** Les fiches servent aussi aux métadonnées du tableau de bord. */
   onPlugins: (plugins: Plugin[]) => void
 }
@@ -22,12 +26,21 @@ function accord(nombre: number, mot: string): string {
   return `${nombre} ${mot}${nombre > 1 ? 's' : ''}`
 }
 
-export default function PredictionsPanel({ moleculeId, onReport, onPlugins }: Props) {
+export default function PredictionsPanel({
+  moleculeId,
+  moleculeIds,
+  onReport,
+  onReports,
+  onPlugins,
+}: Props) {
   const [plugins, setPlugins] = useState<Plugin[]>([])
   const [choisis, setChoisis] = useState<string[]>([])
   const [erreurPlugins, setErreurPlugins] = useState<string | null>(null)
   const [erreur, setErreur] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  // Avancement du lot : une attente de plusieurs secondes sans rien afficher
+  // laisse croire que le bouton n'a pas répondu.
+  const [progression, setProgression] = useState<string | null>(null)
   // Ce que l'utilisateur a ouvert ou fermé. Sans cette mémoire, l'attribut
   // `open` piloté par React rouvrirait la section à chaque rendu.
   const [ouvertes, setOuvertes] = useState<Record<string, boolean>>({})
@@ -84,6 +97,32 @@ export default function PredictionsPanel({ moleculeId, onReport, onPlugins }: Pr
     } finally {
       setBusy(false)
     }
+  }
+
+  /**
+   * Les mêmes modèles sur toutes les molécules ouvertes, pour les comparer.
+   *
+   * Les appels s'enchaînent au lieu de partir ensemble : le serveur charge un
+   * modèle par requête, et l'avancement reste lisible. Une molécule en échec
+   * n'annule pas les autres, ses colonnes manqueront simplement au tableau.
+   */
+  const lancerSurTous = async () => {
+    if (moleculeIds.length === 0 || choisis.length === 0) return
+    setBusy(true)
+    const resultats: PredictionReport[] = []
+    const echecs: string[] = []
+    for (const [rang, id] of moleculeIds.entries()) {
+      setProgression(`molécule ${rang + 1} sur ${moleculeIds.length}`)
+      try {
+        resultats.push(await runPredictions(id, choisis))
+      } catch (cause) {
+        echecs.push(cause instanceof Error ? cause.message : String(cause))
+      }
+    }
+    setBusy(false)
+    setProgression(null)
+    setErreur(echecs.length > 0 ? echecs.join(' · ') : null)
+    if (resultats.length > 0) onReports(resultats)
   }
 
   if (plugins.length === 0) {
@@ -181,8 +220,24 @@ export default function PredictionsPanel({ moleculeId, onReport, onPlugins }: Pr
         disabled={busy || !moleculeId || choisis.length === 0}
         onClick={() => void lancer()}
       >
-        {busy ? 'calcul en cours...' : `lancer la prédiction (${accord(choisis.length, 'modèle')})`}
+        {busy && !progression
+          ? 'calcul en cours...'
+          : `lancer la prédiction (${accord(choisis.length, 'modèle')})`}
       </button>
+
+      {moleculeIds.length > 1 && (
+        <button
+          type="button"
+          className={bouton}
+          disabled={busy || choisis.length === 0}
+          title="Applique les mêmes modèles à toutes les molécules ouvertes et les met en regard"
+          onClick={() => void lancerSurTous()}
+        >
+          {progression
+            ? `calcul en cours · ${progression}`
+            : `comparer les ${moleculeIds.length} onglets`}
+        </button>
+      )}
 
       {erreur && (
         <p className="rounded border border-red-300 bg-red-50 px-2 py-1 text-sm text-red-700">

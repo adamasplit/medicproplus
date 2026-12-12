@@ -10,11 +10,13 @@ type Props = {
   selectedBond: number | null
   /** Sélection multiple, construite au lasso : ces atomes se déplacent ensemble. */
   selectedAtoms: number[]
-  onSelectAtoms: (atomIds: number[]) => void
+  /** `additif` vaut vrai quand Ctrl (ou Cmd) est enfoncé : la sélection
+   *  existante est alors conservée au lieu d'être remplacée. */
+  onSelectAtoms: (atomIds: number[], additif: boolean) => void
   onMoveMany: (delta: Point) => void
-  onAtomClick: (atomId: number) => void
+  onAtomClick: (atomId: number, additif: boolean) => void
   onAtomMove: (atomId: number, point: Point) => void
-  onBondClick: (bondId: number) => void
+  onBondClick: (bondId: number, additif: boolean) => void
   onBackgroundClick: (point: Point) => void
   /** Pastille verte tirée jusque sur un autre atome : on les relie. */
   onLinkToAtom: (fromId: number, toId: number) => void
@@ -61,11 +63,15 @@ export default function MoleculeCanvas({
   const svgRef = useRef<SVGSVGElement>(null)
   // Déplacement d'un atome. `moved` distingue le clic du glissement : sans ça,
   // sélectionner un atome et le bouger seraient le même geste.
-  const drag = useRef<{ atomId: number; start: Point; dernier: Point; moved: boolean } | null>(
-    null,
-  )
+  const drag = useRef<{
+    atomId: number
+    start: Point
+    dernier: Point
+    moved: boolean
+    additif: boolean
+  } | null>(null)
   // Lasso : un glissement sur le fond sélectionne, un simple clic pose un atome.
-  const lasso = useRef<Point | null>(null)
+  const lasso = useRef<{ depart: Point; additif: boolean } | null>(null)
   const [cadre, setCadre] = useState<{ x: number; y: number; w: number; h: number } | null>(null)
   const [hovered, setHovered] = useState<number | null>(null)
   const [link, setLink] = useState<{ from: number; to: Point } | null>(null)
@@ -84,7 +90,13 @@ export default function MoleculeCanvas({
     if (!point) return
     event.stopPropagation()
     event.currentTarget.setPointerCapture(event.pointerId)
-    drag.current = { atomId, start: point, dernier: point, moved: false }
+    drag.current = {
+      atomId,
+      start: point,
+      dernier: point,
+      moved: false,
+      additif: event.ctrlKey || event.metaKey,
+    }
   }
 
   const startLink = (event: ReactPointerEvent<SVGCircleElement>, atomId: number) => {
@@ -105,7 +117,7 @@ export default function MoleculeCanvas({
     }
 
     if (lasso.current) {
-      const depart = lasso.current
+      const depart = lasso.current.depart
       setCadre({
         x: Math.min(depart.x, point.x),
         y: Math.min(depart.y, point.y),
@@ -132,7 +144,7 @@ export default function MoleculeCanvas({
 
   const handleUp = (event: ReactPointerEvent<SVGSVGElement>) => {
     if (lasso.current) {
-      const depart = lasso.current
+      const { depart, additif } = lasso.current
       const point = toSvgPoint(svgRef.current, event) ?? depart
       lasso.current = null
       setCadre(null)
@@ -160,6 +172,7 @@ export default function MoleculeCanvas({
             )
           })
           .map((atom) => atom.id),
+        additif,
       )
       return
     }
@@ -176,7 +189,7 @@ export default function MoleculeCanvas({
 
     const current = drag.current
     drag.current = null
-    if (current && !current.moved) onAtomClick(current.atomId)
+    if (current && !current.moved) onAtomClick(current.atomId, current.additif)
   }
 
   const dropTarget = link ? atomAt(link.to) : null
@@ -186,7 +199,7 @@ export default function MoleculeCanvas({
     <svg
       ref={svgRef}
       viewBox={`0 0 ${VIEW.width} ${VIEW.height}`}
-      className="h-[380px] w-full touch-none select-none rounded border border-slate-300 bg-white"
+      className="h-56 w-full touch-none select-none rounded border border-slate-300 bg-white sm:h-72 lg:h-[380px]"
       onPointerMove={handleMove}
       onPointerUp={handleUp}
       onPointerLeave={handleUp}
@@ -201,7 +214,7 @@ export default function MoleculeCanvas({
           const point = toSvgPoint(svgRef.current, event)
           if (!point) return
           event.currentTarget.setPointerCapture(event.pointerId)
-          lasso.current = point
+          lasso.current = { depart: point, additif: event.ctrlKey || event.metaKey }
         }}
       />
 
@@ -242,7 +255,7 @@ export default function MoleculeCanvas({
             className="cursor-pointer"
             onClick={(event) => {
               event.stopPropagation()
-              onBondClick(bond.id)
+              onBondClick(bond.id, event.ctrlKey || event.metaKey)
             }}
           >
             {/* trait large et invisible : la liaison reste facile à viser */}

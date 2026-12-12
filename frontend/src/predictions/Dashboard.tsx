@@ -199,8 +199,8 @@ export default function Dashboard({ report, plugins, onBack }: Props) {
   )
 
   return (
-    <div className="flex min-h-0 flex-1 gap-4">
-      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto rounded border border-slate-300 bg-white p-4">
+    <div className="flex flex-col gap-3 lg:min-h-0 lg:flex-1 lg:flex-row lg:gap-4">
+      <div className="flex flex-col gap-4 rounded border border-slate-300 bg-white p-3 sm:p-4 lg:min-h-0 lg:flex-1 lg:overflow-auto">
         <header className="flex flex-wrap items-baseline gap-3">
           <span className="font-mono text-2xl text-slate-900">{report.formula}</span>
           <span className="text-sm text-slate-500">

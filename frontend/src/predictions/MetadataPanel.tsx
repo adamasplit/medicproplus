@@ -32,7 +32,7 @@ export default function MetadataPanel({ property, plugins, onClose }: Props) {
   )
 
   return (
-    <aside className="flex w-96 shrink-0 flex-col gap-4 overflow-auto rounded border border-slate-300 bg-white p-4 text-sm">
+    <aside className="flex w-full shrink-0 flex-col gap-4 overflow-auto rounded border border-slate-300 bg-white p-3 text-sm sm:p-4 lg:w-96">
       <div className="flex items-start justify-between gap-2">
         <h3 className="text-base font-semibold text-slate-900">{property.label}</h3>
         <button

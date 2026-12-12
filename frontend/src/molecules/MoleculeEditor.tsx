@@ -44,9 +44,25 @@ type Props = {
   /** Ouvre un SMILES collé dans le champ. Seul l'espace de travail sait créer
    *  un onglet, l'éditeur ne fait donc que transmettre le texte. */
   onImportSmiles?: (smiles: string) => Promise<boolean>
+  /** Faux pour un onglet caché. Les onglets inactifs restent montés pour
+   *  garder leurs positions d'atomes, mais ils ne doivent pas réagir au
+   *  clavier : sans ce garde, une touche agirait sur toutes les molécules
+   *  ouvertes à la fois. */
+  actif?: boolean
 }
 
-export default function MoleculeEditor({ moleculeId, onChange, onImportSmiles }: Props) {
+/** Éléments atteignables par une seule touche. Cl et Br en sont exclus : deux
+ *  lettres, et `b` sert déjà au benzène. */
+const TOUCHE_ELEMENT: Record<string, string> = {
+  c: 'C', n: 'N', o: 'O', s: 'S', p: 'P', f: 'F', i: 'I', h: 'H',
+}
+
+export default function MoleculeEditor({
+  moleculeId,
+  onChange,
+  onImportSmiles,
+  actif = true,
+}: Props) {
   const [molecule, setMolecule] = useState<MoleculeState | null>(null)
   const [positions, setPositions] = useState<Positions>({})
   const [error, setError] = useState<string | null>(null)
@@ -184,8 +200,23 @@ export default function MoleculeEditor({ moleculeId, onChange, onImportSmiles }:
   // rendu, donc il voit toujours la sélection courante.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      if (!actif || !molecule) return
       const cible = event.target as HTMLElement | null
       if (cible && ['INPUT', 'TEXTAREA', 'SELECT'].includes(cible.tagName)) return
+
+      const commande = event.ctrlKey || event.metaKey
+
+      // Ctrl+A : tout sélectionner. On intercepte avant le navigateur, qui
+      // sélectionnerait sinon le texte de la page entière.
+      if (commande && event.key.toLowerCase() === 'a') {
+        event.preventDefault()
+        setGroupe(molecule.atoms.map((atom) => atom.id))
+        setSelectedAtom(null)
+        setSelectedBond(null)
+        return
+      }
+
+      if (commande) return
 
       if (event.key === 'Escape') {
         setSelectedAtom(null)
@@ -197,7 +228,26 @@ export default function MoleculeEditor({ moleculeId, onChange, onImportSmiles }:
         event.preventDefault()
         if (groupe.length > 0) void supprimerGroupe()
         else supprimerSelection()
+        return
       }
+
+      // 1, 2, 3 : ordre de liaison. Appliqué tout de suite à la liaison
+      // sélectionnée, sinon retenu pour les prochaines liaisons posées.
+      if (['1', '2', '3'].includes(event.key)) {
+        const nouvelOrdre = Number(event.key)
+        setOrder(nouvelOrdre)
+        if (selectedBond !== null && molecule) {
+          void run(() => setBondOrder(molecule.id, selectedBond, nouvelOrdre))
+        }
+        return
+      }
+
+      const symbole = TOUCHE_ELEMENT[event.key.toLowerCase()]
+      if (symbole) {
+        setElement(symbole)
+        return
+      }
+      if (event.key.toLowerCase() === 'b') void poserBenzene()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -271,7 +321,18 @@ export default function MoleculeEditor({ moleculeId, onChange, onImportSmiles }:
   const courante = molecule
 
   /** Clic sur un atome : l'élément de la barre d'outils fait foi. */
-  const cliquerAtome = (atomId: number) => {
+  const cliquerAtome = (atomId: number, additif = false) => {
+    // Ctrl+clic ajoute ou retire l'atome de la sélection multiple, et ne
+    // remplace surtout pas son élément : c'est un geste de sélection.
+    if (additif) {
+      setSelectedAtom(null)
+      setSelectedBond(null)
+      setGroupe((liste) =>
+        liste.includes(atomId) ? liste.filter((id) => id !== atomId) : [...liste, atomId],
+      )
+      return
+    }
+
     setDernierAtome(atomId)
     setGroupe([])
     setSelectedBond(null)
@@ -339,7 +400,7 @@ export default function MoleculeEditor({ moleculeId, onChange, onImportSmiles }:
         onExport={exporter}
         chaine={chaine}
         onChaine={() => {
-          setChaine((actif) => !actif)
+          setChaine((avant) => !avant)
           setDernierAtome(null)
         }}
         onBenzene={() => void poserBenzene()}
@@ -387,13 +448,32 @@ export default function MoleculeEditor({ moleculeId, onChange, onImportSmiles }:
         selectedAtom={selectedAtom}
         selectedBond={selectedBond}
         selectedAtoms={groupe}
-        onSelectAtoms={setGroupe}
+        onSelectAtoms={(ids, additif) =>
+          setGroupe((liste) =>
+            additif ? [...liste, ...ids.filter((id) => !liste.includes(id))] : ids,
+          )
+        }
         onMoveMany={deplacerGroupe}
         onAtomClick={cliquerAtome}
         onAtomMove={(atomId, point: Point) =>
           setPositions((previous) => ({ ...previous, [atomId]: clamp(point) }))
         }
-        onBondClick={(bondId) => {
+        onBondClick={(bondId, additif) => {
+          // Ctrl+clic sur une liaison fait entrer ses deux extrémités dans la
+          // sélection : c'est le geste naturel pour attraper un fragment.
+          if (additif) {
+            const liaison = courante.bonds.find((bond) => bond.id === bondId)
+            if (!liaison) return
+            const paire = [liaison.a, liaison.b]
+            setSelectedAtom(null)
+            setSelectedBond(null)
+            setGroupe((liste) =>
+              paire.every((id) => liste.includes(id))
+                ? liste.filter((id) => !paire.includes(id))
+                : [...liste, ...paire.filter((id) => !liste.includes(id))],
+            )
+            return
+          }
           setSelectedAtom(null)
           setSelectedBond(bondId)
         }}

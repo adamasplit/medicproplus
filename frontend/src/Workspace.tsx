@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 
 import Panel from './Panel'
+import ComparisonPanel, { type Colonne } from './comparison/ComparisonPanel'
 import MoleculeEditor from './molecules/MoleculeEditor'
 import Dashboard from './predictions/Dashboard'
 import PredictionsPanel from './predictions/PredictionsPanel'
@@ -24,7 +25,7 @@ export default function Workspace() {
   // Un rapport par molécule : revenir sur un onglet retrouve ses résultats.
   const [rapports, setRapports] = useState<Record<string, PredictionReport>>({})
   const [plugins, setPlugins] = useState<Plugin[]>([])
-  const [vue, setVue] = useState<'edition' | 'resultats'>('edition')
+  const [vue, setVue] = useState<'edition' | 'resultats' | 'comparaison'>('edition')
 
   /** Ouvre un onglet sur la molécule que renvoie l'opération. */
   const ouvrir = async (operation: () => Promise<MoleculeState>): Promise<boolean> => {
@@ -75,6 +76,23 @@ export default function Workspace() {
 
   const rapportActif = actif ? rapports[actif] : undefined
 
+  // Une colonne par onglet ayant déjà un rapport, dans l'ordre des onglets :
+  // la comparaison doit se lire comme la barre d'onglets, et non dans l'ordre
+  // où les prédictions ont été lancées. Un onglet fermé quitte le tableau,
+  // même si son rapport reste en mémoire.
+  const colonnes: Colonne[] = onglets.flatMap((onglet) => {
+    const report = rapports[onglet.id]
+    return report ? [{ id: onglet.id, titre: onglet.titre, report }] : []
+  })
+
+  // L'édition reprend la main dès que la vue demandée n'a rien à montrer :
+  // changer d'onglet alors qu'on lisait des résultats ne doit pas laisser un
+  // écran vide.
+  const montrerEdition =
+    vue === 'edition' ||
+    (vue === 'resultats' && !rapportActif) ||
+    (vue === 'comparaison' && colonnes.length === 0)
+
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -110,13 +128,15 @@ export default function Workspace() {
           + onglet
         </button>
 
-        {rapportActif && vue === 'edition' && (
-          <button
-            type="button"
-            className={bouton}
-            onClick={() => setVue('resultats')}
-          >
+        {rapportActif && vue !== 'resultats' && (
+          <button type="button" className={bouton} onClick={() => setVue('resultats')}>
             voir les résultats
+          </button>
+        )}
+
+        {colonnes.length > 1 && vue !== 'comparaison' && (
+          <button type="button" className={bouton} onClick={() => setVue('comparaison')}>
+            comparer les onglets ({colonnes.length})
           </button>
         )}
       </div>
@@ -127,7 +147,10 @@ export default function Workspace() {
         </p>
       )}
 
-      <div className="flex min-h-0 flex-1 gap-4" hidden={vue === 'resultats' && !!rapportActif}>
+      <div
+        className="flex flex-col gap-3 lg:min-h-0 lg:flex-1 lg:flex-row lg:gap-4"
+        hidden={!montrerEdition}
+      >
         <Panel title="Molécule" folder="src/molecules">
           {onglets.length === 0 && (
             <p className="text-sm text-slate-500">
@@ -142,24 +165,31 @@ export default function Workspace() {
                 moleculeId={onglet.id}
                 onChange={majTitre}
                 onImportSmiles={importerSmiles}
+                actif={onglet.id === actif && montrerEdition}
               />
             </div>
           ))}
         </Panel>
 
-        <div className="flex w-96 min-h-0 flex-col gap-4">
+        <div className="flex w-full shrink-0 flex-col gap-3 lg:min-h-0 lg:w-96 lg:gap-4">
           <Panel title="Prédictions" folder="src/predictions">
             <PredictionsPanel
               moleculeId={actif}
+              moleculeIds={onglets.map((onglet) => onglet.id)}
               onPlugins={setPlugins}
               onReport={(rapport) => {
                 setRapports((liste) => ({ ...liste, [rapport.molecule_id]: rapport }))
                 setVue('resultats')
               }}
+              onReports={(liste) => {
+                setRapports((anciens) => {
+                  const suivant = { ...anciens }
+                  for (const rapport of liste) suivant[rapport.molecule_id] = rapport
+                  return suivant
+                })
+                setVue('comparaison')
+              }}
             />
-          </Panel>
-          <Panel title="Comparaison" folder="src/comparison">
-            les méthodes côte à côte
           </Panel>
         </div>
       </div>
@@ -169,6 +199,17 @@ export default function Workspace() {
           report={rapportActif}
           plugins={plugins}
           onBack={() => setVue('edition')}
+        />
+      )}
+
+      {vue === 'comparaison' && colonnes.length > 0 && (
+        <ComparisonPanel
+          colonnes={colonnes}
+          onBack={() => setVue('edition')}
+          onActiver={(id) => {
+            setActif(id)
+            setVue('edition')
+          }}
         />
       )}
     </div>

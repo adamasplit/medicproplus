@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { Fragment, type ReactNode } from 'react'
 
 const ELEMENTS = ['C', 'N', 'O', 'S', 'P', 'F', 'Cl', 'Br', 'I', 'H']
 
@@ -41,6 +41,19 @@ function Segment({
     </button>
   )
 }
+
+/** Les raccourcis, dans l'ordre où on les découvre en dessinant. */
+const RACCOURCIS: [string, string][] = [
+  ['Ctrl + clic', 'ajoute ou retire un atome de la sélection, sans changer son élément'],
+  ['Ctrl + clic liaison', 'sélectionne les deux atomes de la liaison'],
+  ['Ctrl + glisser', 'entoure des atomes et les ajoute à la sélection en cours'],
+  ['Ctrl + A', 'sélectionne toute la molécule'],
+  ['Suppr', "efface la sélection, ou l'atome et la liaison sélectionnés"],
+  ['Échap', 'annule la sélection'],
+  ['1 / 2 / 3', 'ordre de liaison : simple, double, triple (appliqué à la liaison choisie)'],
+  ['C N O S P F I H', "change l'élément actif de la barre d'outils"],
+  ['B', 'pose un benzène, accroché à l\'atome sélectionné'],
+]
 
 export default function Toolbar({
   element,
@@ -127,6 +140,22 @@ export default function Toolbar({
           ? ' Mode chaîne actif : chaque clic relie le nouvel atome au précédent.'
           : ' Le mode chaîne enchaîne les atomes au fil des clics.'}
       </p>
+
+      {/* Replié par défaut : les raccourcis ne doivent pas repousser la
+          molécule vers le bas, mais rester trouvables sans documentation. */}
+      <details className="text-xs text-slate-500">
+        <summary className="cursor-pointer">Raccourcis clavier et souris</summary>
+        <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+          {RACCOURCIS.map(([touche, effet]) => (
+            <Fragment key={touche}>
+              <dt>
+                <kbd className="rounded border border-slate-300 bg-white px-1">{touche}</kbd>
+              </dt>
+              <dd>{effet}</dd>
+            </Fragment>
+          ))}
+        </dl>
+      </details>
     </div>
   )
 }
